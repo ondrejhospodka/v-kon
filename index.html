@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fyzika: Výkon, příkon a účinnost</title>
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #f59e0b; --bg: #fefce8; --card: #ffffff;
+            --text: #1e293b; --correct: #16a34a; --wrong: #dc2626;
+            --hover: #fef3c7;
+        }
+        body {
+            font-family: system-ui, -apple-system, sans-serif; background-color: var(--bg);
+            color: var(--text); margin: 0; padding: 20px;
+            display: flex; justify-content: center; min-height: 100vh;
+        }
+        .container {
+            background: var(--card); padding: 30px; border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); max-width: 800px; width: 100%;
+        }
+        
+        .medals-container {
+            display: flex; justify-content: center; gap: 10px; margin-bottom: 25px;
+            padding: 15px; background: #fffbeb; border-radius: 12px; flex-wrap: wrap;
+        }
+        .medal { font-size: 2rem; filter: grayscale(100%); opacity: 0.3; transition: all 0.5s ease; }
+        .medal.won { filter: grayscale(0%); opacity: 1; transform: scale(1.1); }
+
+        .header { display: flex; justify-content: space-between; margin-bottom: 20px; font-weight: bold; color: #b45309; font-size: 1.2rem;}
+        .question-box { font-size: 1.4rem; text-align: center; margin-bottom: 30px; padding: 20px; background: var(--bg); border-radius: 12px; border-left: 5px solid var(--primary); }
+        
+        .options { display: grid; gap: 12px; }
+        .option-btn { background: white; border: 2px solid #fcd34d; padding: 15px; font-size: 1.2rem; border-radius: 12px; cursor: pointer; text-align: left; transition: 0.2s; }
+        .option-btn:hover:not(:disabled) { background: var(--hover); border-color: var(--primary); }
+        .option-btn.correct { background: #dcfce7; border-color: var(--correct); color: var(--correct); }
+        .option-btn.wrong { background: #fee2e2; border-color: var(--wrong); color: var(--wrong); }
+        .option-btn:disabled { cursor: not-allowed; }
+
+        /* Tap & Place styles */
+        .match-container { display: flex; flex-direction: column; gap: 20px; align-items: center; }
+        .slots-row, .items-row { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; }
+        .slot-box { width: 130px; min-height: 80px; border: 2px dashed #fbbf24; border-radius: 8px; display: flex; flex-direction: column; align-items: center; padding: 10px; background: #fffbeb; }
+        .slot-title { font-weight: bold; font-size: 1.5rem; margin-bottom: 5px; color: #b45309; }
+        .match-item { background: white; border: 2px solid #fcd34d; padding: 10px 15px; border-radius: 8px; cursor: pointer; font-weight: bold; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.05); transition: 0.2s; }
+        .match-item.selected { border-color: var(--primary); background: #fef3c7; transform: scale(1.05); }
+        .match-item.placed { margin-top: auto; border-color: var(--primary); background: white; }
+
+        .btn-primary { background: var(--primary); color: white; border: none; padding: 15px 30px; font-size: 1.2rem; border-radius: 8px; cursor: pointer; display: none; margin-top: 20px; width: 100%; font-weight: bold; }
+        .btn-primary:hover { background: #d97706; }
+        
+        .feedback-msg { text-align: center; font-size: 1.5rem; font-weight: bold; margin-top: 20px; display: none; padding: 15px; border-radius: 8px; }
+        .feedback-msg.success { background: #dcfce7; color: var(--correct); }
+        .feedback-msg.error { background: #fee2e2; color: var(--wrong); }
+
+        #solution-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); justify-content: center; align-items: center; z-index: 1000; padding: 20px; }
+        .modal-content { background: white; padding: 30px; border-radius: 16px; max-width: 850px; width: 100%; max-height: 90vh; overflow-y: auto; }
+        .step-box { background: #fffbeb; border-left: 4px solid var(--primary); padding: 15px; margin-bottom: 15px; border-radius: 0 8px 8px 0; display: none; }
+        .step-title { font-weight: bold; margin-bottom: 10px; color: #b45309; }
+        
+        .error-reflection-box { background: #fef08a; border-left: 4px solid #eab308; padding: 20px; margin-top: 20px; border-radius: 0 8px 8px 0; display: none; }
+        .error-reflection-box h3 { margin-top: 0; color: #854d0e; }
+        .error-option { display: block; margin-bottom: 12px; font-size: 1.1rem; cursor: pointer; }
+        .error-option input { transform: scale(1.5); margin-right: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="app">
+    <div id="quiz-screen">
+        <div class="medals-container" id="medals-container"></div>
+        <div class="header">
+            <span>Úloha <span id="current-q">1</span>/<span id="total-q">6</span></span>
+            <span>Úspěšnost: <span id="current-percent">0</span> %</span>
+        </div>
+        <div class="question-box" id="question-text"></div>
+        
+        <div id="interactive-container"></div>
+        <div id="feedback-message" class="feedback-msg"></div>
+        
+        <button class="btn-primary" id="check-btn" onclick="verifyAnswer()">Zkontrolovat</button>
+        <button class="btn-primary" id="next-btn" onclick="nextQuestion()">Pokračovat na další úlohu</button>
+    </div>
+
+    <div id="result-screen" style="display: none; text-align: center;">
+        <h1 style="color: var(--primary); font-size: 3rem; margin-bottom: 10px;">Hotovo!</h1>
+        <h2 style="font-size: 2rem;">Tvá celková úspěšnost: <span id="final-percent"></span> %</h2>
+        <div id="diagnostic-feedback" style="background: #fffbeb; padding: 20px; border-radius: 12px; margin: 30px 0; font-size: 1.2rem; text-align: left; line-height: 1.6;"></div>
+        <button class="btn-primary" style="display:inline-block;" onclick="location.reload()">Spustit test znovu</button>
+    </div>
+</div>
+
+<div id="solution-modal">
+    <div class="modal-content">
+        <h2 style="margin-top:0;">Fyzikální rozbor situace</h2>
+        <div id="steps-container"></div>
+        <button class="btn-primary" id="step-btn" style="display:block;" onclick="showNextStep()">Další krok řešení</button>
+        
+        <div class="error-reflection-box" id="error-reflection">
+            <h3>Kde se stala chyba?</h3>
+            <label class="error-option"><input type="radio" name="errorType" value="teorie"> Zaměnil/a jsem výkon (P) a příkon (P0) nebo mi účinnost vyšla přes 100 %</label>
+            <label class="error-option"><input type="radio" name="errorType" value="jednotky"> Špatný převod jednotek (kW, MW, nebo km/h na m/s)</label>
+            <label class="error-option"><input type="radio" name="errorType" value="vzorec"> Špatně složený vzorec nebo zapomenutí na výpočet práce (m*g*h)</label>
+            <label class="error-option"><input type="radio" name="errorType" value="vyjadreni"> Matematická chyba při vyjadřování neznámé ze vzorce</label>
+            <label class="error-option"><input type="radio" name="errorType" value="nahoda"> Jen jsem tipoval/a</label>
+            <button class="btn-primary" style="display:block; margin-top: 20px;" onclick="closeModalAndSaveError()">Uložit a zavřít řešení</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const successMsgs = ["Jsi megahustý fyzikář! 🚀", "Paráda, jedeš na 100% výkon! ⚡", "Skvělá práce, válíš! 🔥", "Tohle máš naprosto v malíčku! 💡"];
+    const failMsgs = ["Nevadí, příště to dáš! 💪", "Ztráta energie, mrkni na postup. 🧐", "Účinnost nebyla ideální, koukni na řešení. 📚", "Těsně vedle, ale oprava tě posune dál. 🔧"];
+
+    const questions = [
+        {   // 1. Přiřazování (5 slotů)
+            type: "match",
+            q: "Přiřaď správný název a jednotku ke každému symbolu ze vzorců pro výkon a účinnost: <br><br> \\( P = \\frac{W}{t} \\) a \\( \\eta = \\frac{P}{P_0} \\)",
+            slots: ["P", "P_0", "\\eta", "W", "t"],
+            items: ["Příkon (W)", "Čas (s)", "Výkon (W)", "Účinnost (%)", "Práce (J)"],
+            answer: [2, 0, 3, 4, 1], 
+            steps: [
+                { title: "Shrnutí", content: "P = Výkon (Watt), \\( P_0 \\) = Příkon (Watt), \\( \\eta \\) = Účinnost (v % nebo desetinné číslo bez jednotky), W = Práce/Energie (Joule), t = Čas (sekunda)." }
+            ]
+        },
+        {   // 2. Převody výkonu
+            type: "single",
+            q: "Která z následujících možností představuje správný převod hodnot na základní a požadované jednotky: 2,5 kW, 0,2 MW a 5400 W na kW?",
+            options: [
+                "250 W; 20 000 W; 54 kW",
+                "2 500 W; 200 000 W; 5,4 kW",
+                "2 500 W; 2 000 000 W; 0,54 kW",
+                "25 000 W; 200 000 W; 5,4 kW"
+            ],
+            answer: 1,
+            steps: [
+                { title: "Krok 1: Kilo (k)", content: "Předpona kilo znamená tisíc. 2,5 kW = 2,5 * 1000 = 2 500 W." },
+                { title: "Krok 2: Mega (M)", content: "Předpona mega znamená milion. 0,2 MW = 0,2 * 1 000 000 = 200 000 W." },
+                { title: "Krok 3: Zpětný převod", content: "Pro převod z Wattů na kilowatty dělíme tisícem. 5400 W / 1000 = 5,4 kW." }
+            ]
+        },
+        {   // 3. Dosazování výkon
+            type: "single",
+            q: "Čerpadlo vyčerpá vodu o hmotnosti 100 kg do výšky 20 m za 4 s. Jaký je jeho užitečný výkon? (počítej s g = 10 m/s²)",
+            options: ["500 W", "800 W", "5 000 W", "20 000 W"],
+            answer: 2,
+            steps: [
+                { title: "Krok 1: Výpočet práce", content: "Čerpadlo překonává tíhovou sílu a zvedá vodu do výšky h. \\( W = m \\cdot g \\cdot h = 100 \\cdot 10 \\cdot 20 = 20\\,000 \\, \\text{J} \\)." },
+                { title: "Krok 2: Výpočet výkonu", content: "Výkon je práce vykonaná za určitý čas. \\( P = \\frac{W}{t} = \\frac{20000}{4} = 5\\,000 \\, \\text{W} \\)." }
+            ]
+        },
+        {   // 4. Dosazování účinnost
+            type: "single",
+            q: "Výtah váží 500 kg a urazí dráhu 35 m za 70 s. Jeho motor ze sítě odebírá příkon 4 000 W. Jakou má výtah účinnost?",
+            options: ["160 %", "80 %", "62,5 %", "50 %"],
+            answer: 2,
+            steps: [
+                { title: "Krok 1: Vykonaná práce a výkon", content: "\\( W = m \\cdot g \\cdot s = 500 \\cdot 10 \\cdot 35 = 175\\,000 \\, \\text{J} \\). <br>Užitečný výkon výtahu je \\( P = \\frac{W}{t} = \\frac{175000}{70} = 2\\,500 \\, \\text{W} \\)." },
+                { title: "Krok 2: Účinnost", content: "Účinnost je podíl užitečného výkonu a dodaného příkonu. \\( \\eta = \\frac{P}{P_0} = \\frac{2500}{4000} = 0,625 \\). <br>Po vynásobení stem dostáváme 62,5 %." },
+                { title: "Zkouška logiky", content: "Pokud bys vydělil 4000 / 2500, vyšlo by ti 160 %. To je nemožné, účinnost musí být vždy menší než 100 % (ztráty třením a teplem)." }
+            ]
+        },
+        {   // 5. Odvozený vzorec
+            type: "single",
+            q: "Lokomotiva táhne vagóny stálou silou 10 kN rychlostí 72 km/h. Jaký je její okamžitý výkon?",
+            options: ["72 kW", "200 kW", "720 kW", "2 000 kW"],
+            answer: 1,
+            steps: [
+                { title: "Krok 1: Odvození vzorce", content: "Víme, že \\( P = \\frac{W}{t} \\) a \\( W = F \\cdot s \\). Spojením dostaneme \\( P = \\frac{F \\cdot s}{t} \\). Protože \\( \\frac{s}{t} \\) je rychlost (v), platí vzorec: \\( P = F \\cdot v \\)." },
+                { title: "Krok 2: Převody jednotek", content: "Síla \\( F = 10 \\, \\text{kN} = 10\\,000 \\, \\text{N} \\). <br>Rychlost musíme převést na m/s! Dělíme 3,6: \\( v = 72 / 3,6 = 20 \\, \\text{m/s} \\)." },
+                { title: "Krok 3: Výpočet", content: "\\( P = F \\cdot v = 10\\,000 \\cdot 20 = 200\\,000 \\, \\text{W} = 200 \\, \\text{kW} \\)." }
+            ]
+        },
+        {   // 6. Komplexní
+            type: "single",
+            q: "Na ohřátí 1,5 litru vody je třeba 590 000 J tepelné energie. Jak dlouho bude trvat uvaření čaje v konvici o příkonu 2 500 W a účinnosti 80 %?",
+            options: ["188 sekund", "236 sekund", "295 sekund", "472 sekund"],
+            answer: 2,
+            steps: [
+                { title: "Krok 1: Skutečný výkon konvice", content: " <br><br>Konvice ze zásuvky odebírá příkon \\( P_0 = 2\\,500 \\, \\text{W} \\), ale vodě předá jen 80 %. Zbytek unikne do okolí.<br>Užitečný výkon je \\( P = \\eta \\cdot P_0 = 0,8 \\cdot 2500 = 2\\,000 \\, \\text{W} \\)." },
+                { title: "Krok 2: Vyjádření času", content: "Ze vzorce \\( P = \\frac{W}{t} \\) musíme vyjádřit čas. Vynásobíme rovnici 't' a vydělíme 'P'. <br>\\[ t = \\frac{W}{P} \\]" },
+                { title: "Krok 3: Výpočet", content: "\\( t = \\frac{590\\,000}{2000} = 295 \\, \\text{sekund} \\).<br> <i>(Poznámka: 295 sekund je zhruba 4 minuty a 55 sekund, proto se v praxi často zaokrouhluje na 5 minut).</i>" }
+            ]
+        }
+    ];
+
+    let currentQuestionIndex = 0; let score = 0; let currentStepIndex = 0;
+    let errorStats = { teorie: 0, jednotky: 0, vzorec: 0, vyjadreni: 0, nahoda: 0 };
+    
+    let selectedItem = null;
+    let userMatches = [];
+
+    function initGame() {
+        document.getElementById('total-q').innerText = questions.length;
+        const medalsDiv = document.getElementById('medals-container');
+        for(let i=0; i<questions.length; i++){
+            const medal = document.createElement('span');
+            medal.className = 'medal'; medal.innerText = '⚡'; medal.id = 'medal-' + i;
+            medalsDiv.appendChild(medal);
+        }
+        renderMath();
+    }
+
+    function updatePercent() {
+        document.getElementById('current-percent').innerText = Math.round((score / questions.length) * 100);
+    }
+
+    function renderMath() {
+        const qText = document.getElementById('question-text');
+        const container = document.getElementById('interactive-container');
+        const q = questions[currentQuestionIndex];
+        
+        qText.innerHTML = q.q; 
+        container.innerHTML = '';
+        document.getElementById('check-btn').style.display = 'none';
+        document.getElementById('next-btn').style.display = 'none';
+        document.getElementById('feedback-message').style.display = 'none';
+
+        if(q.type === 'single') {
+            const optionsDiv = document.createElement('div');
+            optionsDiv.className = 'options';
+            q.options.forEach((opt, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn'; btn.innerHTML = opt;
+                btn.onclick = () => verifySingle(index, btn);
+                optionsDiv.appendChild(btn);
+            });
+            container.appendChild(optionsDiv);
+            
+        } else if(q.type === 'match') {
+            userMatches = new Array(q.slots.length).fill(null);
+            const matchDiv = document.createElement('div');
+            matchDiv.className = 'match-container';
+            
+            const slotsRow = document.createElement('div');
+            slotsRow.className = 'slots-row';
+            q.slots.forEach((slot, index) => {
+                const sBox = document.createElement('div');
+                sBox.className = 'slot-box';
+                sBox.innerHTML = `<div class="slot-title">\\(${slot}\\)</div><div class="drop-zone" id="slot-${index}"></div>`;
+                sBox.onclick = () => placeItem(index);
+                slotsRow.appendChild(sBox);
+            });
+            
+            const itemsRow = document.createElement('div');
+            itemsRow.className = 'items-row';
+            q.items.forEach((item, index) => {
+                const iBox = document.createElement('div');
+                iBox.className = 'match-item';
+                iBox.innerHTML = item;
+                iBox.id = `item-${index}`;
+                iBox.onclick = () => selectItem(index, iBox);
+                itemsRow.appendChild(iBox);
+            });
+            
+            matchDiv.appendChild(slotsRow);
+            matchDiv.appendChild(itemsRow);
+            container.appendChild(matchDiv);
+            
+            const hint = document.createElement('p');
+            hint.innerHTML = "<em>Návod pro tablety: Ťukni na štítek dole a následně ťukni do prázdného políčka pod symbolem.</em>";
+            hint.style.fontSize = "0.9rem";
+            container.appendChild(hint);
+        }
+
+        renderMathInElement(container, { delimiters: [{left: '\\(', right: '\\)', display: false}] });
+        renderMathInElement(qText, { delimiters: [{left: '\\(', right: '\\)', display: false}] });
+        document.getElementById('current-q').innerText = currentQuestionIndex + 1;
+    }
+
+    function selectItem(index, element) {
+        if(element.classList.contains('placed')) return;
+        document.querySelectorAll('.match-item').forEach(el => el.classList.remove('selected'));
+        element.classList.add('selected');
+        selectedItem = { index: index, el: element };
+    }
+
+    function placeItem(slotIndex) {
+        if(!selectedItem) return;
+        
+        if(userMatches[slotIndex] !== null) {
+            const oldItemIndex = userMatches[slotIndex];
+            const oldItemEl = document.getElementById(`item-${oldItemIndex}`);
+            oldItemEl.classList.remove('placed');
+            oldItemEl.style.display = 'block';
+            document.querySelector('.items-row').appendChild(oldItemEl);
+        }
+        
+        const dropZone = document.getElementById(`slot-${slotIndex}`);
+        dropZone.innerHTML = '';
+        dropZone.appendChild(selectedItem.el);
+        selectedItem.el.classList.remove('selected');
+        selectedItem.el.classList.add('placed');
+        
+        userMatches[slotIndex] = selectedItem.index;
+        selectedItem = null;
+        
+        if(!userMatches.includes(null)) { document.getElementById('check-btn').style.display = 'block'; }
+    }
+
+    function showFeedback(isCorrect) {
+        const msgBox = document.getElementById('feedback-message');
+        msgBox.style.display = 'block';
+        if(isCorrect) {
+            msgBox.className = 'feedback-msg success';
+            msgBox.innerText = successMsgs[Math.floor(Math.random() * successMsgs.length)];
+        } else {
+            msgBox.className = 'feedback-msg error';
+            msgBox.innerText = failMsgs[Math.floor(Math.random() * failMsgs.length)];
+        }
+    }
+
+    function verifySingle(selectedIndex, btnElement) {
+        const q = questions[currentQuestionIndex];
+        const buttons = document.querySelectorAll('.option-btn');
+        buttons.forEach(btn => btn.disabled = true);
+
+        if (selectedIndex === q.answer) {
+            btnElement.classList.add('correct');
+            handleSuccess();
+        } else {
+            btnElement.classList.add('wrong');
+            buttons[q.answer].classList.add('correct');
+            handleFail();
+        }
+    }
+
+    function verifyAnswer() {
+        const q = questions[currentQuestionIndex];
+        document.getElementById('check-btn').style.display = 'none';
+        
+        let isCorrect = true;
+        userMatches.forEach((ans, i) => {
+            const slotBox = document.getElementById(`slot-${i}`).parentElement;
+            if(ans === q.answer[i]) {
+                slotBox.style.borderColor = "var(--correct)";
+            } else {
+                slotBox.style.borderColor = "var(--wrong)";
+                isCorrect = false;
+            }
+        });
+        if(isCorrect) handleSuccess(); else handleFail();
+    }
+
+    function handleSuccess() {
+        document.getElementById(`medal-${currentQuestionIndex}`).classList.add('won');
+        score++; updatePercent();
+        showFeedback(true);
+        document.getElementById('next-btn').style.display = 'block';
+    }
+
+    function handleFail() {
+        showFeedback(false);
+        setTimeout(openSolution, 1500);
+    }
+
+    function openSolution() {
+        document.getElementById('solution-modal').style.display = 'flex';
+        document.getElementById('steps-container').innerHTML = '';
+        currentStepIndex = 0;
+        document.getElementById('step-btn').style.display = 'block';
+        document.getElementById('error-reflection').style.display = 'none';
+        showNextStep();
+    }
+
+    function showNextStep() {
+        const stepsData = questions[currentQuestionIndex].steps;
+        if (currentStepIndex < stepsData.length) {
+            const step = stepsData[currentStepIndex];
+            const stepDiv = document.createElement('div');
+            stepDiv.className = 'step-box';
+            stepDiv.innerHTML = `<div class="step-title">${step.title}</div><div>${step.content}</div>`;
+            document.getElementById('steps-container').appendChild(stepDiv);
+            stepDiv.style.display = 'block';
+            
+            renderMathInElement(stepDiv, { delimiters: [{left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}] });
+
+            currentStepIndex++;
+            if (currentStepIndex >= stepsData.length) {
+                document.getElementById('step-btn').style.display = 'none';
+                document.getElementById('error-reflection').style.display = 'block';
+            }
+        }
+    }
+
+    function closeModalAndSaveError() {
+        const selectedError = document.querySelector('input[name="errorType"]:checked');
+        if (selectedError) { errorStats[selectedError.value]++; } 
+        else { alert("Zaškrtni prosím, kde jsi udělal/a chybu."); return; }
+        document.getElementById('solution-modal').style.display = 'none';
+        document.getElementById('next-btn').style.display = 'block';
+    }
+
+    function generateDiagnosticFeedback() {
+        let maxErrorCategory = Object.keys(errorStats).reduce((a, b) => errorStats[a] > errorStats[b] ? a : b);
+        let maxErrors = errorStats[maxErrorCategory];
+        let percent = Math.round((score / questions.length) * 100);
+        let html = '';
+
+        if (percent === 100) {
+            html += "<strong>Fyzikální expert!</strong> Zvládl/a jsi teorii i složité výpočty bez jediné chyby. U písemky nebudeš mít sebemenší problém.";
+        } else if (maxErrors === 0) {
+             html += "Skvělá práce! Drobné zaváhání, ale fyzikální intuici máš výbornou a vzorcům rozumíš.";
+        } else {
+            html += "<strong>Na co si dát příště pozor:</strong><br>";
+            if (maxErrorCategory === 'teorie') {
+                html += "Základní pojmy a logika. Často pleteš výkon (P) a příkon (P0). Pamatuj: Příkon je to, co stroj 'žere' ze sítě. Výkon je to užitečné, co stroj udělá. Proto je účinnost VŽDY pod 100 %.";
+            } else if (maxErrorCategory === 'jednotky') {
+                html += "Kamenem úrazu jsou převody. Nezapomeň, že 'kilo' je tisíc a 'mega' milion. A hlavní pravidlo: kilometry za hodinu musíš dělit 3,6, abys dostal/a metry za sekundu!";
+            } else if (maxErrorCategory === 'vzorec') {
+                html += "Ztrácíš se ve skládání vzorců. Nezapomeň si práci (W) většinou nejdříve vypočítat jako síla krát dráha (nebo tíhová síla krát výška). Až pak počítej výkon.";
+            } else if (maxErrorCategory === 'vyjadreni') {
+                html += "Fyzice možná rozumíš, ale brzdí tě matematika. Zopakuj si úpravy rovnic, zejména jak vyjádřit jmenovatel ze zlomku (např. čas ze vzorce pro výkon).";
+            } else {
+                html += "Často tipuješ. U takto provázaných příkladů je nezbytné vzít do ruky papír, vypsat si známé a neznámé veličiny a postupovat krok za krokem.";
+            }
+        }
+        document.getElementById('diagnostic-feedback').innerHTML = html;
+    }
+
+    function nextQuestion() {
+        currentQuestionIndex++;
+        if (currentQuestionIndex < questions.length) { renderMath(); } 
+        else {
+            document.getElementById('quiz-screen').style.display = 'none';
+            document.getElementById('result-screen').style.display = 'block';
+            document.getElementById('final-percent').innerText = Math.round((score / questions.length) * 100);
+            generateDiagnosticFeedback();
+        }
+    }
+
+    window.onload = () => { setTimeout(initGame, 150); };
+</script>
+</body>
+</html>
